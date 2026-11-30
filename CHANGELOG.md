@@ -2,6 +2,14 @@
 
 All notable changes to Graph Explorer, grouped by date.
 
+## 2026-11-30 — anticipatory UX, phase 1
+
+- **Intent memory:** new `engine/intent.js` keeps a per-map, on-device record of opens, selections, edge hops, paths and settled searches. Node ids only, capped per bucket, ranked by frecency with a 14-day half life. Stored in the new `ge-intent-v1` and `ge-prefs-v1` keys; nothing goes into the URL or over the network.
+- **Reopen last map:** a URL with no `?map` opens the map this device used last. A resume chip names what came back and offers Reset view; it clears on the first change.
+- **Empty state fixes:** when filters match nothing, one-tap buttons bring the graph back. Fixes that keep the typed search come first, then by nodes restored. Each is undoable.
+- **Activity memory controls:** the theme popover gains "Remember activity on this device" and "Clear saved activity". Turning memory off deletes every activity key (intent, per-map views, path history, last map) and stops writes.
+- **Tests:** `tests/intent.test.mjs` (Node built-in runner, no npm) and two new browser-smoke steps.
+
 ## 2026-11-20 — review fixes
 
 - **Escaping:** `esc()` now escapes `"` and `'` as well as `& < >`, so map-pack values can no longer break out of quoted attributes (legend, map selector, edge legend, inspector, theme editor).

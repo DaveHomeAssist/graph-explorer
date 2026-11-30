@@ -427,6 +427,20 @@
       background: rgba(7,11,18,0.44); backdrop-filter: blur(4px); pointer-events: none;
     }
     .map-empty[hidden] { display: none; }
+    /* .map-empty ignores the pointer so the canvas stays pannable; its fixes opt back in. */
+    .empty-fixes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; pointer-events: auto; }
+    .empty-fixes:empty { display: none; }
+    .empty-fix { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+    .empty-fix:first-child { color: var(--text); border-color: rgba(129,140,248,0.45); }
+    .empty-fix .fix-count { font-family: 'DM Mono', monospace; font-weight: 500; color: var(--muted); }
+
+    /* The title column must be allowed to shrink, or a long resume notice widens the head past a phone screen. */
+    .canvas-head > div:first-child { min-width: 0; max-width: 100%; }
+    .resume-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 4px 3px 10px; border: 1px solid rgba(129,140,248,0.35); border-radius: 999px; background: rgba(129,140,248,0.08); color: var(--text); font-size: 11px; max-width: 100%; }
+    .resume-chip:empty { display: none; }
+    .resume-chip .resume-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .resume-chip button { border: none; background: transparent; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+    .resume-chip button:hover, .resume-chip button:focus-visible { color: var(--text); background: rgba(129,140,248,0.14); }
 
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 
@@ -440,6 +454,10 @@
       .hero { padding: 12px 14px; }
       .map-wrap { height: 62vh; min-height: 380px; }
       .canvas-head { padding: 8px 10px; }
+      .resume-chip { margin-top: 4px; }
+    }
+    @media (pointer: coarse) {
+      .empty-fix, .resume-chip button, .popover-opt { min-height: 44px; }
     }
     @media (max-width: 700px) { .hero { grid-template-columns: 1fr; } .hero-stats { grid-template-columns: repeat(2,1fr); } }
 
@@ -594,6 +612,10 @@
     .theme-popover { position:absolute;bottom:calc(100% + 6px);right:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px;display:flex;flex-direction:column;gap:3px;min-width:160px;z-index:30; }
     /* display:flex above outranks the UA [hidden] rule, so hidden must be restated. */
     .theme-popover[hidden] { display: none; }
+    .popover-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+    .popover-opt { display:flex;align-items:center;gap:8px;border:none;background:transparent;color:var(--text);padding:6px 10px;font-size:11px;font-family:'DM Mono',monospace;cursor:pointer;border-radius:5px;text-align:left;width:100%;max-width:220px;line-height:1.35; }
+    .popover-opt:hover { background:var(--panel-2); }
+    .popover-opt input { margin: 0; flex-shrink: 0; accent-color: #818cf8; }
     .theme-opt { display:flex;align-items:center;gap:8px;border:none;background:transparent;color:var(--text);padding:6px 10px;font-size:11px;font-family:'DM Mono',monospace;cursor:pointer;border-radius:5px;text-align:left;width:100%; }
     .theme-opt:hover { background:var(--panel-2); }
     .theme-opt.active { background:rgba(129,140,248,0.12);color:#a5b4fc; }
@@ -656,6 +678,7 @@
         <div>
           <div class="canvas-title" id="canvasTitle">Full Topology</div>
           <div class="canvas-hint">Scroll to zoom · drag to pan · click node to focus</div>
+          <div class="resume-chip" id="resumeChip" role="status"></div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
           <div class="legend" id="dataQuality"></div>
@@ -677,6 +700,7 @@
             <div class="status-icon">🔎</div>
             <div class="status-title">No nodes match these filters</div>
             <div>Adjust search, layer, or focus mode to bring the graph back into view.</div>
+            <div class="empty-fixes" id="emptyFixes"></div>
           </div>
         </div>
       </div>
@@ -691,6 +715,9 @@
             <button class="theme-opt" data-theme-val="instrument"><span class="theme-swatch" style="background:#0A0A10;border-color:#9B59F5"></span>Instrument Grade</button>
             <button class="theme-opt" data-theme-val="deepsea"><span class="theme-swatch" style="background:#020B18;border-color:#4DC8E8"></span>Deep Sea</button>
             <button class="theme-opt" data-theme-val="terminal"><span class="theme-swatch" style="background:#0D0D0D;border-color:#00FF41"></span>Terminal</button>
+            <div class="popover-sep" role="separator"></div>
+            <label class="popover-opt" for="rememberToggle"><input type="checkbox" id="rememberToggle" checked />Remember activity on this device</label>
+            <button class="popover-opt" id="clearActivityBtn" type="button">Clear saved activity</button>
           </div>
         </div>
         <button class="float-btn" id="shareBtn" aria-label="Copy share link" title="Copy share link">🔗</button>
@@ -720,6 +747,7 @@
 <script type="module">
 import { validateDataset } from './engine/validate.js';
 import { MAP_STATE_KEY, safeReadJson, safeWriteJson, esc, safeUrl, populateSelect, getMapLabel, getDatasetPath, readMapBookmarks } from './engine/core.js';
+import { prefs, savePrefs, clearIntent, recordOpen, recordSelect, recordPath, recordSearch, intentCount } from './engine/intent.js';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 const SUPPORTED_SCHEMA_VERSIONS = [1];
@@ -749,6 +777,9 @@ let redoStack = [];
 let historySuspend = false;
 let userHasSelected = false;
 let lastRecordedPathKey = '';
+let lastNotedSelection = null;   // last selection recorded to intent memory
+let lastBookmarkRestored = false; // whether the current pack resumed a saved view
+let resumeChipTimer = null;
 
 const state = {
   search: '',
@@ -891,6 +922,8 @@ function updateUndoButtons() {
 
 function pushUndoSnapshot() {
   if (historySuspend || !currentMapId) return;
+  // The resume notice describes the restored view; the first change makes it stale.
+  hideResumeChip();
   const next = { mapId: currentMapId, state: snapshotState() };
   const last = undoStack[undoStack.length - 1];
   if (last && JSON.stringify(last) === JSON.stringify(next)) return;
@@ -929,7 +962,7 @@ function performRedo() {
 }
 
 function writeMapBookmark() {
-  if (!currentMapId) return;
+  if (!currentMapId || !prefs.rememberActivity) return;
   const bookmarks = readMapBookmarks();
   bookmarks[currentMapId] = { ...snapshotState(), defaultsKey: presentationDefaultsKey() };
   safeWriteJson(MAP_STATE_KEY, bookmarks);
@@ -972,6 +1005,7 @@ function loadPathHistory() {
 }
 
 function savePathHistory() {
+  if (!prefs.rememberActivity) return;
   safeWriteJson(PATH_HISTORY_KEY, pathHistory);
 }
 
@@ -980,6 +1014,7 @@ function recordPathHistory() {
   const key = `${currentMapId}:${state.selectedId}:${state.pathTarget}`;
   if (lastRecordedPathKey === key) return;
   lastRecordedPathKey = key;
+  recordPath(currentMapId, state.selectedId, state.pathTarget);
   const source = nodeMap[state.selectedId];
   const target = nodeMap[state.pathTarget];
   pathHistory = [
@@ -1263,6 +1298,7 @@ async function loadMapPack(mapOrId) {
 
   const datasetPath = getDatasetPath(entry);
   const presentationPath = getPresentationPath(entry);
+  hideResumeChip();
   showLoading(`Loading ${getMapLabel(entry)}…`);
 
   try {
@@ -1339,7 +1375,9 @@ async function loadMapPack(mapOrId) {
     });
     syncControlsFromState();
     layoutCache = null;
-    restoreMapBookmark(entry.id);
+    lastBookmarkRestored = restoreMapBookmark(entry.id);
+    // A restored selection is not a new visit; only later choices are recorded.
+    lastNotedSelection = state.selectedId;
 
     // Apply presentation chrome
     document.getElementById('eyebrow').textContent = '🗂 ' + (pres.eyebrow || 'Graph Explorer');
@@ -1356,6 +1394,7 @@ async function loadMapPack(mapOrId) {
     setupEdgeLegend();
     setupMarkers();
     populateSelect('layerF', nodes.map(n => n.layer));
+    recordOpen(entry.id);
 
     return true;
   } catch (err) {
@@ -1396,6 +1435,7 @@ function restoreCanvas() {
     <div class="status-icon">🔎</div>
     <div class="status-title">No nodes match these filters</div>
     <div>Adjust search, layer, or focus mode to bring the graph back into view.</div>
+    <div class="empty-fixes" id="emptyFixes"></div>
   </div>`;
   wrap.appendChild(empty);
 
@@ -1823,7 +1863,10 @@ function renderMap(visIds) {
 
   if (!visIds.size) {
     document.getElementById('canvasTitle').textContent = 'No matching nodes';
-    announce('No matching nodes for current filter');
+    const [topFix] = renderEmptyFixes();
+    announce(topFix
+      ? `No matching nodes for current filter. ${topFix.label} shows ${topFix.count}.`
+      : 'No matching nodes for current filter');
     return;
   }
 
@@ -2184,6 +2227,140 @@ function renderDetail(visIds) {
   });
 }
 
+// ── Intent memory ────────────────────────────────────────────────────────────
+// Records a selection the reader made, plus whether it followed an edge from the
+// previous one. Default and restored selections are skipped (userHasSelected and
+// lastNotedSelection), so loading a map never counts as a visit.
+function noteSelection() {
+  const id = state.selectedId;
+  if (!userHasSelected || !id || id === lastNotedSelection || !nodeMap[id]) return;
+  const prev = lastNotedSelection;
+  recordSelect(currentMapId, id, prev, !!(prev && adjacency[prev]?.has(id)));
+  lastNotedSelection = id;
+}
+
+// Every saved trace of reading: intent memory, path history, per-map views and
+// the last map. Theme and the onboarding flag are preferences and stay.
+function savedActivityCount() {
+  return intentCount() + pathHistory.length + Object.keys(readMapBookmarks()).length;
+}
+
+function forgetSavedActivity() {
+  clearIntent();
+  pathHistory = [];
+  try { localStorage.removeItem(PATH_HISTORY_KEY); } catch {}
+  try { localStorage.removeItem(MAP_STATE_KEY); } catch {}
+  savePrefs({ lastMapId: null });
+  updatePathHistorySelect();
+}
+
+function syncMemoryControls() {
+  const toggle = document.getElementById('rememberToggle');
+  const clearBtn = document.getElementById('clearActivityBtn');
+  if (toggle) toggle.checked = prefs.rememberActivity !== false;
+  if (clearBtn) clearBtn.textContent = `Clear saved activity (${savedActivityCount()})`;
+}
+
+function hideResumeChip() {
+  clearTimeout(resumeChipTimer);
+  const chip = document.getElementById('resumeChip');
+  if (chip) chip.replaceChildren();
+}
+
+// The one prediction that acts on its own (reopening the last map and view), so
+// it is always visible and reversible.
+function showResumeChip(mapLabel) {
+  const chip = document.getElementById('resumeChip');
+  if (!chip) return;
+  const node = userHasSelected && nodeMap[state.selectedId];
+  const text = document.createElement('span');
+  text.className = 'resume-text';
+  text.textContent = `Resumed: ${mapLabel}${node ? ' · ' + node.label : ''}`;
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.textContent = 'Reset view';
+  reset.addEventListener('click', () => {
+    hideResumeChip();
+    document.getElementById('resetBtn')?.click();
+  });
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.textContent = '✕';
+  dismiss.setAttribute('aria-label', 'Dismiss resume notice');
+  dismiss.addEventListener('click', hideResumeChip);
+  chip.replaceChildren(text, reset, dismiss);
+  const scheduleHide = () => {
+    clearTimeout(resumeChipTimer);
+    resumeChipTimer = setTimeout(() => {
+      if (!chip.contains(document.activeElement)) hideResumeChip();
+      else scheduleHide();
+    }, 8000);
+  };
+  scheduleHide();
+}
+
+// Each fix relaxes one filter and is offered only when it brings nodes back.
+// Fixes that keep the typed search come first: the query is the most specific
+// thing the reader said, so "show it in another layer" beats "forget what I
+// typed". Within each group, more nodes restored ranks higher.
+function emptyStateFixes() {
+  const visibleWith = (patch) => {
+    const saved = { search: state.search, layer: state.layer, focus: state.focus, focusNode: state.focusNode };
+    Object.assign(state, patch);
+    const count = getVisibleIds().size;
+    Object.assign(state, saved);
+    return count;
+  };
+  const candidates = [];
+  if (state.search) candidates.push({ label: `Clear search “${state.search}”`, patch: { search: '' } });
+  if (state.layer !== 'All') candidates.push({ label: 'Show all layers', patch: { layer: 'All' } });
+  if (state.focus !== 'All') {
+    const mode = (presentation.focusModes || []).find(m => m.id === state.focus);
+    candidates.push({ label: `Leave ${mode?.label || state.focus}`, patch: { focus: 'All' } });
+  }
+  if (state.focusNode) candidates.push({ label: 'Leave neighbor focus', patch: { focusNode: null } });
+
+  let fixes = candidates
+    .map(c => ({ ...c, count: visibleWith(c.patch) }))
+    .filter(c => c.count > 0)
+    .sort((a, b) => (('search' in a.patch) - ('search' in b.patch)) || (b.count - a.count));
+  if (!fixes.length && candidates.length > 1) {
+    const patch = Object.assign({}, ...candidates.map(c => c.patch));
+    const count = visibleWith(patch);
+    if (count > 0) fixes = [{ label: 'Clear all filters', patch, count }];
+  }
+  return fixes;
+}
+
+function renderEmptyFixes() {
+  const holder = document.getElementById('emptyFixes');
+  if (!holder) return [];
+  const fixes = emptyStateFixes();
+  holder.replaceChildren(...fixes.map(fix => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'icon-btn empty-fix';
+    const label = document.createElement('span');
+    label.textContent = fix.label;
+    const count = document.createElement('span');
+    count.className = 'fix-count';
+    count.textContent = `${fix.count} node${fix.count !== 1 ? 's' : ''}`;
+    btn.append(label, count);
+    btn.setAttribute('aria-label', `${fix.label}, shows ${fix.count} node${fix.count !== 1 ? 's' : ''}`);
+    btn.addEventListener('click', () => {
+      clearTimeout(st);
+      pushUndoSnapshot();
+      Object.assign(state, fix.patch);
+      syncControlsFromState();
+      layoutCache = null;
+      render();
+      document.querySelector('#nodeGroup > g[tabindex="0"]')?.focus({ preventScroll: true });
+    });
+    return btn;
+  }));
+  return fixes;
+}
+
 // ── Render: Orchestrator ─────────────────────────────────────────────────────
 function render(refit = true) {
   // #006: invalidate path if source or target no longer visible
@@ -2196,6 +2373,7 @@ function render(refit = true) {
   }
   computePathHighlights();
   recordPathHistory();
+  noteSelection();
   updatePathBar();
   syncFocusModes();
   const visIds = preVisIds;
@@ -2243,6 +2421,21 @@ document.getElementById('search').addEventListener('input', e => {
   }, 130);
 });
 
+// "change" fires on Enter or blur, so a settled query is recorded, not each
+// keystroke. Enter also flushes the pending debounce instead of waiting for it.
+document.getElementById('search').addEventListener('change', e => {
+  const q = e.target.value.trim();
+  if (q !== state.search) {
+    clearTimeout(st);
+    pushUndoSnapshot();
+    state.search = q;
+    state.focusNode = null;
+    layoutCache = null;
+    render();
+  }
+  if (q && getVisibleIds().size > 0) recordSearch(currentMapId, q);
+});
+
 document.getElementById('layerF').addEventListener('change', e => {
   pushUndoSnapshot();
   state.layer = e.target.value;
@@ -2272,7 +2465,27 @@ document.getElementById('themeBtn').addEventListener('click', (e) => {
   if (!pop.hidden) {
     const current = document.documentElement.getAttribute('data-theme') || 'dark';
     pop.querySelectorAll('.theme-opt').forEach(b => b.classList.toggle('active', b.dataset.themeVal === current));
+    syncMemoryControls();
   }
+});
+document.getElementById('rememberToggle')?.addEventListener('change', (e) => {
+  if (e.target.checked) {
+    savePrefs({ rememberActivity: true });
+    recordOpen(currentMapId);
+    writeMapBookmark();
+    showToast('Activity memory on for this device');
+  } else {
+    forgetSavedActivity();
+    savePrefs({ rememberActivity: false });
+    showToast('Activity memory off. Saved activity cleared');
+  }
+  syncMemoryControls();
+});
+document.getElementById('clearActivityBtn')?.addEventListener('click', () => {
+  const count = savedActivityCount();
+  forgetSavedActivity();
+  syncMemoryControls();
+  showToast(count ? `Cleared ${count} saved item${count !== 1 ? 's' : ''}` : 'Nothing saved yet');
 });
 document.querySelectorAll('.theme-opt').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -2434,6 +2647,7 @@ function renderThemeEditor() {
 
 document.getElementById('resetBtn').addEventListener('click', () => {
   clearTimeout(st);
+  hideResumeChip();
   pushUndoSnapshot();
   const defaults = presentation.defaults || {};
   Object.assign(state, {
@@ -2447,6 +2661,8 @@ document.getElementById('resetBtn').addEventListener('click', () => {
     pathTarget: null,
   });
   lastRecordedPathKey = '';
+  // Falling back to the default node is not a reader's choice; do not record it.
+  lastNotedSelection = state.selectedId;
   syncControlsFromState();
   layoutCache = null;
   render();
@@ -2544,7 +2760,11 @@ document.getElementById('nodeGroup').addEventListener('pointermove', () => clear
   // 2. Resolve initial map
   const requestedMap = urlState.map;
   const validMap = m.maps.find(entry => entry.id === requestedMap);
-  const initialMap = validMap || m.maps[0];
+  // No map in the URL: reopen the one this device used last, if it still exists.
+  const lastMap = !requestedMap && prefs.lastMapId
+    ? m.maps.find(entry => entry.id === prefs.lastMapId)
+    : null;
+  const initialMap = validMap || lastMap || m.maps[0];
 
   // 3. Setup selector
   setupMapSelector(m.maps, initialMap.id);
@@ -2592,6 +2812,11 @@ document.getElementById('nodeGroup').addEventListener('pointermove', () => clear
   })();
 
   render(!sharedZoom);
+
+  // Make a silent restore visible: name what came back and offer the way out.
+  if (!requestedMap && (lastMap || lastBookmarkRestored)) {
+    showResumeChip(presentation.title || getMapLabel(initialMap));
+  }
 
   if (sharedZoom) {
     requestAnimationFrame(() => {

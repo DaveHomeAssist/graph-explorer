@@ -41,6 +41,20 @@ jobs:
           ! grep -nE '\.node:hover[^}]*transform:' issues.html
           ! grep -nE '^\s*\.node \{[^}]*' -A3 index.html | grep -q 'transition:.*transform'
 
+      - name: Set up Node for engine unit tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unit test intent memory
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/*.test.mjs
+          # Intent memory stays on the device: no URL, history or network access.
+          # (`if` rather than `! grep`: bash's errexit ignores negated commands.)
+          if grep -nE 'location|history\.|fetch\(|XMLHttpRequest|sendBeacon' engine/intent.js; then exit 1; fi
+
       - name: Start static server
         shell: bash
         run: |
@@ -76,6 +90,22 @@ jobs:
           grep -q 'schema v1' /tmp/index-dom.html
           ! grep -q 'Required libraries failed to load' /tmp/index-dom.html
           ! grep -q 'Loading graph dataset' /tmp/index-dom.html
+
+      - name: Smoke empty state fixes
+        shell: bash
+        env:
+          CHROME: ${{ steps.chrome.outputs.bin }}
+        run: |
+          set -euo pipefail
+          "$CHROME"             --headless=new             --no-sandbox             --disable-dev-shm-usage             --disable-gpu             --virtual-time-budget=5000             --dump-dom             'http://127.0.0.1:4173/?map=sample-client-ops&q=zzzqqq'             > /tmp/empty-dom.html
+
+          # --dump-dom includes the inline script source, so these match rendered
+          # markup only (the source builds these strings, it never contains them).
+          grep -oE '<div[^>]*id="mapEmpty"[^>]*>' /tmp/empty-dom.html | grep -vq 'hidden'
+          grep -q 'class="icon-btn empty-fix"' /tmp/empty-dom.html
+          grep -q 'Clear search “zzzqqq”' /tmp/empty-dom.html
+          # A URL that names its map never shows the resume notice (chip stays empty).
+          grep -q 'id="resumeChip" role="status"></div>' /tmp/empty-dom.html
 
       - name: Smoke standalone issue viewer
         shell: bash

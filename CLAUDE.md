@@ -10,7 +10,7 @@ Static, zero-dependency graph topology visualization and inspection tool. Render
 
 - Single-file HTML application (`index.html`)
 - D3.js 7.8.5 and Dagre 0.8.5 vendored under `assets/vendor/` (no npm, no build step)
-- Browser-local persistence in four localStorage keys (see Persistence below)
+- Browser-local persistence in six localStorage keys (see Persistence below)
 - GitHub Pages deployment from `main`
 
 ## Key Decisions
@@ -32,7 +32,7 @@ Static, zero-dependency graph topology visualization and inspection tool. Render
 
 ## Persistence
 
-Four localStorage keys. All are browser-local, survive reloads, and are read
+Six localStorage keys. All are browser-local, survive reloads, and are read
 defensively — a blocked or full store degrades to defaults rather than
 throwing. They are a compatibility surface: renaming one silently discards a
 user's saved state.
@@ -43,6 +43,15 @@ user's saved state.
 | `ge-path-history-v1` | Last five path lookups, newest first | `recordPathHistory()` |
 | `graph-explorer-theme` | Chosen theme id, one of the five in `THEME_ICONS` | the theme popover |
 | `ge-onboarded-v1` | Whether the first-run coach has been dismissed | `showCoach()` |
+| `ge-prefs-v1` | `rememberActivity`, `lastMapId`, `hintsSeen` | `engine/intent.js` `savePrefs()` |
+| `ge-intent-v1` | Per-map frecency of opens, selections, edge hops, paths and settled searches (ids only, capped, 14-day half life) | `engine/intent.js` record functions |
+
+**Activity memory.** "Remember activity on this device" in the theme popover
+(default on) governs every activity key: `ge-intent-v1`, `ge-map-states-v1`,
+`ge-path-history-v1` and `lastMapId`. Turning it off deletes them and stops
+writes; "Clear saved activity" deletes them once. Theme and onboarding are
+preferences and stay. Intent data never enters the URL; the CI gate fails if
+`engine/intent.js` touches `location`, `history` or the network.
 
 Zoom and filter state also round-trips through the URL, which is what the Share
 button copies.
@@ -66,6 +75,7 @@ button copies.
 | Node contract | `id` (required), `label` (required), `type`, `layer`, `status`, `meta` |
 | Edge contract | `from` (required), `to` (required), `type` |
 | Naming standards | `30-shared-resources/shared-standards/NAMING_CONVENTIONS.md` |
+| Intent memory | `engine/intent.js`; unit tests `node --test tests/*.test.mjs` (Node 22, no npm) |
 
 ## Deployment
 
@@ -124,8 +134,17 @@ button copies.
 | GE-22 | P1 | fixed | D3/Dagre CDN outage disabled rendering | D3 7.8.5 and Dagre 0.8.5 vendored locally |
 | GE-23 | P2 | fixed | Neighbor focus resurrected nodes hidden by active filters | Neighbor focus now intersects current filtered result |
 | GE-24 | P2 | fixed | Light theme helper/path text missed AA contrast | Light semantic text tokens darkened and smoke-tested |
+| GE-25 | P2 | fixed | A bare URL always opened the first map, losing the reader's place | `lastMapId` in `ge-prefs-v1`; visible resume chip with Reset view |
+| GE-26 | P2 | fixed | Empty filter state offered no way back | One-tap fixes; ones that keep the search first, then by nodes restored; undoable |
+| GE-27 | P1 | fixed | No way to stop or clear browser-local activity storage | Remember activity toggle and Clear saved activity |
+| GE-28 | P3 | open | `ge-path-history-v1` stores node labels in plain text | Store ids, resolve labels on read; keep the key name |
+| GE-29 | P2 | open | Most `! grep` assertions in browser-smoke.yml never fail | `set -e` ignores negated commands; and `--dump-dom` includes script source, so "Required libraries failed to load" always matches. Rewrite as `if grep …; then exit 1; fi` against rendered markup |
 
 ## Session Log
+
+[2026-11-30] [GraphExplorer] [feat] Anticipatory UX phase 1: `engine/intent.js`
+(local frecency memory, opt out), reopen last map with resume chip, one-tap empty
+state fixes, activity memory controls. GE-25..GE-27 fixed; GE-28, GE-29 logged.
 
 [2026-09-17] [GraphExplorer] [fix] GE-01..GE-16 closed across four phases; see
 `graph-explorer-feature-analysis-2026-09-17.md` for verified state.
