@@ -97,7 +97,7 @@ button copies.
 ## Documentation Maintenance
 
 - **Issues**: Track in CLAUDE.md issue tracker table below. When project gets a `docs/UI_ISSUES_TABLE.html`, migrate there.
-- **Session log**: Append to `/Users/daverobertson/Desktop/Code/95-docs-personal/today.csv` after each meaningful change
+- **Session log**: Follow COMMS-1 through COMMS-7 in the canonical workspace contract. Resolve the live shared communications page and verify each authorized entry.
 
 ## Issue Tracker
 
